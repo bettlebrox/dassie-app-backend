@@ -2,13 +2,15 @@
 
 This trial checks whether [Graphiti](https://github.com/getzep/graphiti) turns a week of my real browsing into a memory graph worth keeping, and what it costs. See [docs/architecture.md](../docs/architecture.md) for the design it tests.
 
-It runs on my own machine. No AWS backend is needed.
+It runs on my own machine. No AWS backend is needed, but by default the models run on Amazon Bedrock in my AWS account: Claude Haiku 5.5 for extraction and Amazon Titan Text Embeddings V2 for embeddings. No OpenAI or Anthropic key is needed.
 
 | File | What it does |
 |---|---|
 | `capture_server.py` | Local stand-in for `POST /api/navlogs`. The extension posts to it, and it appends each page to `navlogs.jsonl` |
 | `export_navlogs.py` | Alternative: exports content navlogs from the 2024 DynamoDB table, if it still has recent ones |
 | `navlogs.py` | Filters pages (minimum text length, login and mail pages), groups them into browsing sessions per tab, removes repeat visits |
+| `graph.py` | Builds Graphiti from `.env`: Neo4j, and the models for the chosen `LLM_PROVIDER` |
+| `bedrock.py` | Titan embedder for Graphiti (Graphiti has none for Bedrock) and a no-op reranker in place of Graphiti's OpenAI one |
 | `entity_types.py` | The entity types Graphiti extracts (Topic, Concept, Person, Organization, Product) and the extraction instructions |
 | `ingest.py` | Adds each page to Graphiti as an episode in its session's saga. Records tokens, time and output per page in `metrics.csv`. Resumable |
 | `report.py` | Cost per page and per month, graph size, days until AuraDB Free is full, most connected entities, communities, sample searches |
@@ -16,7 +18,12 @@ It runs on my own machine. No AWS backend is needed.
 ## 1. Set up
 
 1. Create a free instance at [Neo4j Aura](https://console.neo4j.io) (AuraDB Free). Keep the connection URI and the generated password: Aura shows the password only once.
-2. Use a **new** OpenAI API key. The 2024 key was logged in plain text, so revoke it.
+2. Set up Bedrock (the default `LLM_PROVIDER=bedrock`):
+   - In the Bedrock console for your region (default `eu-west-1`), check that **Claude Haiku 5.5** and **Titan Text Embeddings V2** are available and enabled for the account. If Haiku 5.5 isn't offered in that region, set `AWS_REGION` to one where it is.
+   - Sign in with AWS credentials allowed to call Bedrock (for example `aws sso login` or an `AWS_PROFILE`). Nothing goes in `.env` for this.
+   - Keep `LLM_MODEL` empty or a Haiku model. Graphiti's Claude client forces a tool call, which Claude Opus 5.5 and Sonnet 5.5 refuse with an error.
+
+   The other providers still work: `LLM_PROVIDER=anthropic` (Claude API key, plus an OpenAI key for embeddings) or `openai`. If you use OpenAI, create a **new** key: the 2024 key was logged in plain text, so revoke it.
 3. Install, with Python 3.12 or later:
 
    ```bash
@@ -91,7 +98,7 @@ MATCH (e:Entity)-[r:RELATES_TO]-(f:Entity) RETURN e, r, f LIMIT 200
 3. **Facts:** are the `RELATES_TO` facts true to the pages, and useful?
 4. **Themes:** do the communities match the topics I actually spent the week on?
 5. **Search:** do searches for things I read return the right facts?
-6. **Cost:** is `llm_cost_per_30_days` acceptable? If not, try a cheaper `LLM_MODEL` or a higher minimum text length.
+6. **Cost:** is `llm_cost_per_30_days` acceptable? Pass the model's current per-million-token prices from the [Bedrock pricing page](https://aws.amazon.com/bedrock/pricing/) as `--input-price` and `--output-price`. Embedding calls aren't in `metrics.csv`; check them in AWS Cost Explorer. If it's too high, try a higher minimum text length.
 7. **Capacity:** `days_until_aura_free_full` says when phase 5 (self-hosting) is needed.
 
 To compare settings, change `GROUP_ID` (for example `dassie-trial-2`) and use new `--state` and `--metrics` files, so runs don't mix.
@@ -112,4 +119,4 @@ MATCH (n {group_id: 'dassie-trial'}) DETACH DELETE n
 pytest
 ```
 
-These cover session building, filtering and the report maths. They need no database or API keys.
+These cover session building, filtering and the report maths. They need no database, AWS account or API keys.

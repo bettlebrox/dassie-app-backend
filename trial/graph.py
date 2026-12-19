@@ -1,11 +1,14 @@
 """Build a Graphiti instance from environment variables.
 
 NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD  AuraDB Free connection (neo4j+s://...)
-LLM_PROVIDER                           openai (default) or anthropic
-LLM_MODEL, LLM_SMALL_MODEL             optional; Graphiti's defaults otherwise
-OPENAI_API_KEY                         embeddings and reranking always use OpenAI
+LLM_PROVIDER                           bedrock (default), anthropic or openai
+LLM_MODEL, LLM_SMALL_MODEL             optional; provider defaults otherwise
+AWS_REGION                             bedrock: region for Claude and Titan embeddings
+                                       (credentials from the normal AWS chain, no key)
 ANTHROPIC_API_KEY                      when LLM_PROVIDER=anthropic
-EMBEDDING_MODEL                        optional; Graphiti's default otherwise
+OPENAI_API_KEY                         when LLM_PROVIDER is anthropic or openai
+                                       (embeddings and reranking use OpenAI then)
+EMBEDDING_MODEL                        optional; provider default otherwise
 GROUP_ID                               graph partition, default dassie-trial
 GRAPHITI_TELEMETRY_ENABLED             default false here (Graphiti itself defaults to true)
 """
@@ -25,6 +28,10 @@ from graphiti_core.llm_client import LLMConfig, LLMRuntime, LLMTransport, OpenAI
 from graphiti_core.llm_client.openai_base_client import DEFAULT_MODEL as OPENAI_DEFAULT_MODEL  # noqa: E402
 
 DEFAULT_GROUP_ID = "dassie-trial"
+DEFAULT_AWS_REGION = "eu-west-1"
+# Graphiti's Claude client forces tool use, which Claude Opus 5.5 and Sonnet 5.5
+# reject, so keep to Haiku 5.5 (Graphiti's own default) unless you test another.
+BEDROCK_DEFAULT_MODEL = "anthropic.claude-haiku-5-5"
 
 
 def group_id() -> str:
@@ -44,30 +51,45 @@ def build_graphiti() -> Graphiti:
         os.environ.get("NEO4J_USER", "neo4j"),
         _require("NEO4J_PASSWORD"),
     )
-    provider = os.environ.get("LLM_PROVIDER", "openai").lower()
+    provider = os.environ.get("LLM_PROVIDER", "bedrock").lower()
     config = LLMConfig(
         model=os.environ.get("LLM_MODEL") or None,
         small_model=os.environ.get("LLM_SMALL_MODEL") or None,
     )
-    if provider == "anthropic":
+    extra: dict = {}
+    if provider == "bedrock":
+        from anthropic import AsyncAnthropicBedrockMantle
         from graphiti_core.llm_client.anthropic_client import AnthropicClient
 
-        _require("ANTHROPIC_API_KEY")
-        client = AnthropicClient(config=config)
-    elif provider == "openai":
-        client = OpenAIClient(config=config)
-    else:
-        raise SystemExit(f"Unknown LLM_PROVIDER {provider!r}: use openai or anthropic")
-    _require("OPENAI_API_KEY")
+        from bedrock import DEFAULT_EMBEDDING_MODEL, BedrockTitanEmbedder, PassthroughReranker
 
-    embedder_config = OpenAIEmbedderConfig()
-    if os.environ.get("EMBEDDING_MODEL"):
-        embedder_config.embedding_model = os.environ["EMBEDDING_MODEL"]
+        region = os.environ.get("AWS_REGION") or DEFAULT_AWS_REGION
+        config.model = config.model or BEDROCK_DEFAULT_MODEL
+        client = AnthropicClient(
+            config=config, client=AsyncAnthropicBedrockMantle(aws_region=region)
+        )
+        embedder = BedrockTitanEmbedder(
+            region, os.environ.get("EMBEDDING_MODEL") or DEFAULT_EMBEDDING_MODEL
+        )
+        extra["cross_encoder"] = PassthroughReranker()
+    elif provider in ("anthropic", "openai"):
+        if provider == "anthropic":
+            from graphiti_core.llm_client.anthropic_client import AnthropicClient
+
+            _require("ANTHROPIC_API_KEY")
+            client = AnthropicClient(config=config)
+        else:
+            client = OpenAIClient(config=config)
+        _require("OPENAI_API_KEY")
+        embedder_config = OpenAIEmbedderConfig()
+        if os.environ.get("EMBEDDING_MODEL"):
+            embedder_config.embedding_model = os.environ["EMBEDDING_MODEL"]
+        embedder = OpenAIEmbedder(config=embedder_config)
+    else:
+        raise SystemExit(
+            f"Unknown LLM_PROVIDER {provider!r}: use bedrock, anthropic or openai"
+        )
 
     model_name = client.model or OPENAI_DEFAULT_MODEL
     runtime = LLMRuntime(model=LLMTransport(client).model(model_name))
-    return Graphiti(
-        graph_driver=driver,
-        llm_runtime=runtime,
-        embedder=OpenAIEmbedder(config=embedder_config),
-    )
+    return Graphiti(graph_driver=driver, llm_runtime=runtime, embedder=embedder, **extra)

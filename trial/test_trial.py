@@ -124,3 +124,69 @@ def test_project_capacity_uses_tighter_limit():
     p = project_capacity(nodes=1000, relationships=4000, days=10)
     # nodes: 199,000 left at 100/day = 1990 days; relationships: 396,000 at 400/day = 990 days
     assert p["days_until_aura_free_full"] == 990
+
+
+class FakeBody:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def read(self):
+        import json
+
+        return json.dumps(self.payload).encode()
+
+
+class FakeBedrockRuntime:
+    def __init__(self):
+        self.calls = []
+
+    def invoke_model(self, **kwargs):
+        import json
+
+        self.calls.append(kwargs)
+        text = json.loads(kwargs["body"])["inputText"]
+        return {"body": FakeBody({"embedding": [float(len(text))]})}
+
+
+def test_titan_embedder_request_and_batch_order():
+    import asyncio
+    import json
+
+    from bedrock import BedrockTitanEmbedder
+
+    fake = FakeBedrockRuntime()
+    embedder = BedrockTitanEmbedder("eu-west-1", client=fake)
+    assert asyncio.run(embedder.create("abc")) == [3.0]
+    assert asyncio.run(embedder.create(["abcd"])) == [4.0]
+    assert asyncio.run(embedder.create_batch(["a", "bb", "ccc"])) == [[1.0], [2.0], [3.0]]
+    body = json.loads(fake.calls[0]["body"])
+    assert body == {"inputText": "abc", "dimensions": 1024, "normalize": True}
+    assert fake.calls[0]["modelId"] == "amazon.titan-embed-text-v2:0"
+
+
+def test_passthrough_reranker_keeps_order():
+    import asyncio
+
+    from bedrock import PassthroughReranker
+
+    ranked = asyncio.run(PassthroughReranker().rank("q", ["a", "b"]))
+    assert [p for p, _ in ranked] == ["a", "b"]
+    assert ranked[0][1] > ranked[1][1]
+
+
+def test_build_graphiti_bedrock_needs_no_api_keys(monkeypatch):
+    for name in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "LLM_PROVIDER", "LLM_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("NEO4J_URI", "neo4j://localhost:7687")
+    monkeypatch.setenv("NEO4J_PASSWORD", "x")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "dummy")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "dummy")
+
+    from bedrock import BedrockTitanEmbedder, PassthroughReranker
+    from graph import build_graphiti
+
+    graphiti = build_graphiti()
+    assert isinstance(graphiti.embedder, BedrockTitanEmbedder)
+    assert isinstance(graphiti.cross_encoder, PassthroughReranker)
+    assert graphiti.llm_client.model == "anthropic.claude-haiku-5-5"
+    assert type(graphiti.llm_client.client).__name__ == "AsyncAnthropicBedrockMantle"

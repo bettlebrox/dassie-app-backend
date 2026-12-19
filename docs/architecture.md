@@ -16,6 +16,7 @@ Status: proposed, December 2026. This replaces the 2024 design described by the 
 | Audience | Single user | Personal tool, no multi-user isolation needed |
 | Store of record | Neo4j AuraDB Free, a native graph | Memories accumulate as a graph. Cypher, vector and full-text indexes in one store, so Postgres goes |
 | Memory pipeline | [Graphiti](https://github.com/getzep/graphiti) (`graphiti-core`) on Neo4j | Entity and fact extraction, embedding-based entity resolution, time-stamped facts that invalidate older ones, and hybrid search, all already built |
+| Models | Claude Haiku 5.5 on Amazon Bedrock for extraction; Amazon Titan Text Embeddings V2 on Bedrock for embeddings; no cross-encoder reranker (Graphiti's default search uses reciprocal rank fusion) | Lambdas call Bedrock with their IAM role, so there is no OpenAI or Anthropic key to store, rotate or leak. Graphiti's Claude client forces tool use, which Claude Opus 5.5 and Sonnet 5.5 reject, so Haiku is the model to use with it |
 | Hosting | Trimmed AWS | Keeps the extension and the web app's Cognito sign-in working unchanged |
 | Existing data | Start fresh | The old store was torn down, and the embedding model changes anyway |
 | Growth path | Self-hosted Neo4j Community (Oracle Always Free or a small VPS) when AuraDB Free fills | Neo4j to Neo4j is a connection change, not a code change |
@@ -43,7 +44,7 @@ foureyes (Chrome extension)           explore-react (Amplify web app)        Cla
                                ▼  scheduled (hourly)              │
                       ingest Lambda ── Graphiti ──► Neo4j AuraDB Free ◄──┘
                                │
-                               └──► LLM + embedding APIs (via Langfuse tracing)
+                               └──► Amazon Bedrock: Claude + Titan embeddings (IAM role, via Langfuse tracing)
 ```
 
 Kept from 2024: Cognito/Amplify auth, API Gateway with IAM auth, Lambda, DynamoDB as the intake buffer (with the S3 archive of expired items), and Langfuse.
@@ -100,7 +101,7 @@ If Lambda's 15-minute limit proves too tight, move ingestion into a small contai
 | Neo4j AuraDB Free | $0, up to 200k nodes and 400k relationships. Deleted after 30 days with no activity (the hourly ingest keeps it active) |
 | Lambda, DynamoDB, S3 | Free allowances or pennies at one user's volume |
 | API Gateway, Cognito | Small. Check current pricing |
-| LLM and embedding calls | **The main cost.** Graphiti makes several calls per episode. Mitigate with a low-cost model with structured output, filtering out noise pages, and truncating page text |
+| Bedrock model calls | **The main cost.** Graphiti makes several Claude calls per episode, plus Titan embedding calls. Bedrock sets its own prices; check the Bedrock pricing page. Mitigate by filtering out noise pages and truncating page text |
 
 The phase 1 trial measures the real LLM cost per episode and the graph growth per week. Those two numbers decide the model choice and when AuraDB Free will fill.
 
@@ -115,11 +116,13 @@ The phase 1 trial measures the real LLM cost per episode and the graph growth pe
 ## Before phase 1
 
 - Check what is still running or billed in AWS account `559845934392` (Aurora, Neptune, the NAT instance, the bastion, snapshots), and delete what isn't needed.
-- **Rotate the OpenAI API key.** `process_theme_graph.py` on `main` logs it in plain text.
+- **Revoke the 2024 OpenAI API key.** `process_theme_graph.py` on `main` logs it in plain text. The new design doesn't use OpenAI.
+- Check that Claude Haiku 5.5 and Titan Text Embeddings V2 are available and enabled on Bedrock in `eu-west-1`; otherwise choose a region where they are.
 - Create the AuraDB Free instance and store its credentials in Secrets Manager.
 
 ## Open questions
 
-- Which LLM and embedding models give acceptable extraction quality at the lowest cost per episode? The trial decides.
+- Is Claude Haiku 5.5's extraction quality good enough at its cost per episode? The trial decides. Moving to a stronger Claude model would need Graphiti's Claude client to stop forcing tool use.
+- Is search good enough without a reranker? If not, try a Bedrock rerank model behind Graphiti's cross-encoder interface.
 - Should screenshots (the S3 images from the extension) stay? Graphiti doesn't use them.
 - How much page text to send per episode. The extension caps it at 5,000 characters today.
