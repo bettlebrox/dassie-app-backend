@@ -27,7 +27,13 @@ def make_handler(out_path: str, keep_all: bool, lock: threading.Lock):
         def _cors(self) -> None:
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "*")
+            # Echo the requested headers: a "*" wildcard never covers Authorization,
+            # which Amplify's signed requests send.
+            requested = self.headers.get("Access-Control-Request-Headers")
+            self.send_header(
+                "Access-Control-Allow-Headers",
+                requested or "Authorization, Content-Type, X-Amz-Date, X-Amz-Security-Token, X-Amz-User-Agent",
+            )
 
         def do_OPTIONS(self) -> None:  # noqa: N802 (http.server naming)
             self.send_response(204)

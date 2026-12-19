@@ -9,6 +9,7 @@ It runs on my own machine. No AWS backend is needed, but by default the models r
 | `capture_server.py` | Local stand-in for `POST /api/navlogs`. The extension posts to it, and it appends each page to `navlogs.jsonl` |
 | `export_navlogs.py` | Alternative: exports content navlogs from the 2024 DynamoDB table, if it still has recent ones |
 | `../dassie/` | Code shared with the deployed backend: `navlogs.py` (filtering and sessions), `entity_types.py`, `graph.py` (builds Graphiti from `.env`), `bedrock.py` (Titan embedder and a no-op reranker) and `episodes.py` |
+| `check_setup.py` | One quick call each to Neo4j, the embedder and the model, to catch setup problems before an ingest |
 | `ingest.py` | Adds each page to Graphiti as an episode in its session's saga. Records tokens, time and output per page in `metrics.csv`. Resumable |
 | `report.py` | Cost per page and per month, graph size, days until AuraDB Free is full, most connected entities, communities, sample searches |
 
@@ -30,6 +31,10 @@ It runs on my own machine. No AWS backend is needed, but by default the models r
    pip install -r requirements.txt
    cp .env.example .env    # then fill in .env
    ```
+
+4. Check the setup: `python check_setup.py` makes one call each to Neo4j, the embedder and the model, for a fraction of a cent.
+
+Step-by-step instructions for everything, including capture, are in [docs/runbook.md](../docs/runbook.md).
 
 ## 2. Capture a week of browsing
 
