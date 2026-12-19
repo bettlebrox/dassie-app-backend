@@ -41,3 +41,7 @@ trial/.venv/
 trial/*.jsonl
 trial/state*.json
 trial/metrics*.csv
+# 2026 backend
+infra/cdk.out/
+.pytest_cache/
+.ruff_cache/

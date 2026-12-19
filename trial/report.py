@@ -12,11 +12,15 @@ Embedding calls are not counted in the token totals.
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the shared dassie package
+
 import argparse
 import asyncio
 import csv
 from datetime import datetime
-from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -70,7 +74,7 @@ def project_capacity(nodes: int, relationships: int, days: float) -> dict:
 
 
 async def graph_report(days: float, communities: bool, searches: list[str]) -> None:
-    from graph import build_graphiti, group_id
+    from dassie.graph import build_graphiti, group_id
 
     graphiti = build_graphiti()
     gid = group_id()

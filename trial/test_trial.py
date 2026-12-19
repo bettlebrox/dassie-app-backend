@@ -1,8 +1,9 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from report import project_capacity, summarise_metrics
 
-from navlogs import (
+from dassie.navlogs import (
     MIN_TEXT_CHARS,
     build_sessions,
     captured_at,
@@ -11,7 +12,6 @@ from navlogs import (
     search_terms,
     to_page,
 )
-from report import project_capacity, summarise_metrics
 
 T0 = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
 LONG = "x" * MIN_TEXT_CHARS
@@ -152,7 +152,7 @@ def test_titan_embedder_request_and_batch_order():
     import asyncio
     import json
 
-    from bedrock import BedrockTitanEmbedder
+    from dassie.bedrock import BedrockTitanEmbedder
 
     fake = FakeBedrockRuntime()
     embedder = BedrockTitanEmbedder("eu-west-1", client=fake)
@@ -167,7 +167,7 @@ def test_titan_embedder_request_and_batch_order():
 def test_passthrough_reranker_keeps_order():
     import asyncio
 
-    from bedrock import PassthroughReranker
+    from dassie.bedrock import PassthroughReranker
 
     ranked = asyncio.run(PassthroughReranker().rank("q", ["a", "b"]))
     assert [p for p, _ in ranked] == ["a", "b"]
@@ -182,8 +182,8 @@ def test_build_graphiti_bedrock_needs_no_api_keys(monkeypatch):
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "dummy")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "dummy")
 
-    from bedrock import BedrockTitanEmbedder, PassthroughReranker
-    from graph import build_graphiti
+    from dassie.bedrock import BedrockTitanEmbedder, PassthroughReranker
+    from dassie.graph import build_graphiti
 
     graphiti = build_graphiti()
     assert isinstance(graphiti.embedder, BedrockTitanEmbedder)

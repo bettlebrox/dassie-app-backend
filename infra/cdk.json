@@ -1,0 +1,8 @@
+{
+  "app": "python3 app.py",
+  "context": {
+    "region": "eu-west-1",
+    "frontend_role_arn": "arn:aws:iam::559845934392:role/amplify-d1tgde1goqkt1z-ma-amplifyAuthauthenticatedU-y3rmjhCgkLMl",
+    "neo4j_secret_name": "dassie/neo4j"
+  }
+}

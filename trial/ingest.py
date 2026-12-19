@@ -11,18 +11,21 @@ metrics.csv: tokens, seconds, and the entities and facts Graphiti returned.
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the shared dassie package
+
 import argparse
 import asyncio
 import csv
 import json
 import logging
 import time
-from pathlib import Path
 
 from dotenv import load_dotenv
 
-from entity_types import ENTITY_TYPES, EXTRACTION_INSTRUCTIONS
-from navlogs import Session, build_sessions, episode_body, load_jsonl
+from dassie.navlogs import Session, build_sessions, load_jsonl
 
 METRIC_FIELDS = [
     "page_id",
@@ -69,9 +72,8 @@ async def ingest(
     sessions: list[Session], state: dict, state_path: Path, metrics_path: Path,
     limit: int | None,
 ) -> None:
-    from graphiti_core.nodes import EpisodeType
-
-    from graph import build_graphiti, group_id
+    from dassie.episodes import add_page
+    from dassie.graph import build_graphiti, group_id
 
     graphiti = build_graphiti()
     gid = group_id()
@@ -102,16 +104,11 @@ async def ingest(
                         "error": "",
                     }
                     try:
-                        result = await graphiti.add_episode(
-                            name=page.title[:200],
-                            episode_body=episode_body(page),
-                            source=EpisodeType.text,
-                            source_description=f"web page read in the browser: {page.url}",
-                            reference_time=page.captured_at,
-                            entity_types=ENTITY_TYPES,
-                            custom_extraction_instructions=EXTRACTION_INSTRUCTIONS,
+                        result = await add_page(
+                            graphiti,
+                            page,
                             saga=session.name,
-                            saga_previous_episode_uuid=state["saga_last_episode"].get(session.name),
+                            previous_episode_uuid=state["saga_last_episode"].get(session.name),
                             group_id=gid,
                         )
                         row["nodes"] = len(result.nodes)

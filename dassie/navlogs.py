@@ -7,7 +7,7 @@ rules can be unit tested without a database or an LLM.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
@@ -37,6 +37,8 @@ class Page:
     tab_id: str
     captured_at: datetime
     search_terms: str | None = None
+    # Ids of repeat visits to the same URL in the session, merged into this page
+    merged_ids: tuple[str, ...] = ()
 
     @property
     def is_search(self) -> bool:
@@ -157,16 +159,20 @@ def _dedupe_urls(pages: list[Page]) -> list[Page]:
     for page in pages:
         if page.url in first_index:
             i = first_index[page.url]
-            if len(page.text) > len(kept[i].text):
+            earlier = kept[i]
+            if len(page.text) > len(earlier.text):
                 kept[i] = Page(
                     id=page.id,
                     url=page.url,
                     title=page.title,
                     text=page.text,
                     tab_id=page.tab_id,
-                    captured_at=kept[i].captured_at,
+                    captured_at=earlier.captured_at,
                     search_terms=page.search_terms,
+                    merged_ids=(*earlier.merged_ids, earlier.id),
                 )
+            else:
+                kept[i] = replace(earlier, merged_ids=(*earlier.merged_ids, page.id))
             continue
         first_index[page.url] = len(kept)
         kept.append(page)

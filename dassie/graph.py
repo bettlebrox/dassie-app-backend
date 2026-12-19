@@ -61,7 +61,7 @@ def build_graphiti() -> Graphiti:
         from anthropic import AsyncAnthropicBedrockMantle
         from graphiti_core.llm_client.anthropic_client import AnthropicClient
 
-        from bedrock import DEFAULT_EMBEDDING_MODEL, BedrockTitanEmbedder, PassthroughReranker
+        from dassie.bedrock import DEFAULT_EMBEDDING_MODEL, BedrockTitanEmbedder, PassthroughReranker
 
         region = os.environ.get("AWS_REGION") or DEFAULT_AWS_REGION
         config.model = config.model or BEDROCK_DEFAULT_MODEL

@@ -1,0 +1,3 @@
+aws-cdk-lib>=2.279
+constructs>=10
+pytest

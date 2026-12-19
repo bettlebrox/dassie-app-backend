@@ -63,7 +63,7 @@ Graphiti owns the core graph: **episodes** (raw input), **entities** with summar
 | A browsing session in one tab | Saga: the ordered episodes of one tab thread or search session |
 | Search terms (a Google results page) | Episode of its own, linked to its saga, so a session's topic is recorded |
 | Themes (learned) | Communities (`build_communities`) and frequently linked entities |
-| Themes I add or confirm (modeled) | A `Theme` entity type with `curated = true`. Never overwritten by extraction |
+| Themes I add or confirm (modeled) | An Entity node with the extra label `Theme` and `curated = true`. Never written by extraction. Its pages and entities are found by searching the graph for its title |
 | Everything | One `group_id`, for example `dassie` |
 
 The **learned/modeled split** (borrowed from Unity Ontology): anything the LLM extracts is *learned* and can be superseded by later facts. Themes I create or confirm are *modeled* and stay authoritative. Search and MCP results say which layer each item came from.
@@ -72,12 +72,12 @@ Custom entity types (Pydantic models passed to `add_episode`) start small: `Topi
 
 ## Pipelines
 
-**Capture (unchanged).** The extension posts navlogs to `/api/navlogs`. `add_navlog` validates them and writes them to DynamoDB.
+**Capture.** The extension posts navlogs to `/api/navlogs`, unchanged. `add_navlog` validates them and stores content navlogs only. Navigation events get `202` and are not stored. Screenshots and page HTML are dropped: Graphiti uses neither.
 
 **Ingest (replaces `build_articles` and `build_themes`).** An hourly scheduled Lambda:
 1. Reads `content` navlogs. Skips text under the minimum length and pages that are probably noise (short dwell time, search-engine chrome, login pages).
-2. Adds each page as an episode in order of capture time, in its tab's saga. Graphiti processes one episode at a time per `group_id`, so the run stops before the Lambda timeout and leaves the rest for the next hour.
-3. Deletes the navlogs it processed. Failures stay in DynamoDB and are retried.
+2. Adds each page as an episode in order of capture time, in its tab's saga. A session that carries on into the next hour continues the same saga: the buffer keeps each tab's last saga and episode. Graphiti processes one episode at a time per `group_id`, so the run stops before the Lambda timeout and leaves the rest for the next hour.
+3. Deletes the navlogs it processed. Failures stay in DynamoDB and are retried up to three times, then dropped, so one bad page can't cost model calls every hour.
 4. Once a day, rebuilds communities to refresh the learned themes.
 
 If Lambda's 15-minute limit proves too tight, move ingestion into a small container (Fargate Spot or the self-hosted box). The design doesn't depend on Lambda.
@@ -108,7 +108,7 @@ The phase 1 trial measures the real LLM cost per episode and the graph growth pe
 ## Phases
 
 1. **Trial (one week, local).** Run `graphiti-core` from a notebook or script against a fresh AuraDB Free instance, feeding it a week of my real browsing (exported from DynamoDB, or captured by pointing the extension at a local endpoint). Judge entity quality, deduplication, themes from communities, and cost per episode. Go/no-go on Graphiti.
-2. **Backend rebuild.** New CDK stack without the VPC. Ingest Lambda, read Lambdas, theme curation endpoint, Neo4j secret, and dependencies split into runtime and dev. Fix the 2024 bugs that survive into the new code (error bodies, `add_navlog` validation). Delete the Postgres, Neptune and DSPy code.
+2. **Backend rebuild.** *Built, not yet deployed:* `dassie/` (runtime) and `infra/` (CDK app, deploy steps in [infra/README.md](../infra/README.md)). New CDK stack without the VPC. Ingest Lambda, read Lambdas, theme curation endpoint, Neo4j secret, and dependencies split into runtime and dev. Fix the 2024 bugs that survive into the new code (error bodies, `add_navlog` validation). Still to do: delete the 2024 code (Postgres, Neptune, DSPy, the old CDK app) once its stacks are destroyed.
 3. **Clients.** Check that explore-react's search, theme and graph views work against the new responses. Remove the leftover Amplify Todo data model. Put the extension's `amplify_outputs.json` setup into its README.
 4. **MCP.** Authenticated Dassie MCP endpoint.
 5. **Growth.** When AuraDB Free nears its cap: move to self-hosted Neo4j Community, prune or archive old episodes, or both.
@@ -124,5 +124,4 @@ The phase 1 trial measures the real LLM cost per episode and the graph growth pe
 
 - Is Claude Haiku 5.5's extraction quality good enough at its cost per episode? The trial decides. Moving to a stronger Claude model would need Graphiti's Claude client to stop forcing tool use.
 - Is search good enough without a reranker? If not, try a Bedrock rerank model behind Graphiti's cross-encoder interface.
-- Should screenshots (the S3 images from the extension) stay? Graphiti doesn't use them.
 - How much page text to send per episode. The extension caps it at 5,000 characters today.

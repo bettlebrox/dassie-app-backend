@@ -8,10 +8,7 @@ It runs on my own machine. No AWS backend is needed, but by default the models r
 |---|---|
 | `capture_server.py` | Local stand-in for `POST /api/navlogs`. The extension posts to it, and it appends each page to `navlogs.jsonl` |
 | `export_navlogs.py` | Alternative: exports content navlogs from the 2024 DynamoDB table, if it still has recent ones |
-| `navlogs.py` | Filters pages (minimum text length, login and mail pages), groups them into browsing sessions per tab, removes repeat visits |
-| `graph.py` | Builds Graphiti from `.env`: Neo4j, and the models for the chosen `LLM_PROVIDER` |
-| `bedrock.py` | Titan embedder for Graphiti (Graphiti has none for Bedrock) and a no-op reranker in place of Graphiti's OpenAI one |
-| `entity_types.py` | The entity types Graphiti extracts (Topic, Concept, Person, Organization, Product) and the extraction instructions |
+| `../dassie/` | Code shared with the deployed backend: `navlogs.py` (filtering and sessions), `entity_types.py`, `graph.py` (builds Graphiti from `.env`), `bedrock.py` (Titan embedder and a no-op reranker) and `episodes.py` |
 | `ingest.py` | Adds each page to Graphiti as an episode in its session's saga. Records tokens, time and output per page in `metrics.csv`. Resumable |
 | `report.py` | Cost per page and per month, graph size, days until AuraDB Free is full, most connected entities, communities, sample searches |
 

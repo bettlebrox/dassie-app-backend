@@ -1,0 +1,4 @@
+# Runtime dependencies of the dassie package (Lambda image and the trial)
+graphiti-core[anthropic]==1.0.1
+anthropic[bedrock]>=2.23
+boto3
