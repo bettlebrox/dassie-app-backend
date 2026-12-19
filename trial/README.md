@@ -1,0 +1,115 @@
+# Phase 1 trial: Graphiti memory graph on Neo4j AuraDB Free
+
+This trial checks whether [Graphiti](https://github.com/getzep/graphiti) turns a week of my real browsing into a memory graph worth keeping, and what it costs. See [docs/architecture.md](../docs/architecture.md) for the design it tests.
+
+It runs on my own machine. No AWS backend is needed.
+
+| File | What it does |
+|---|---|
+| `capture_server.py` | Local stand-in for `POST /api/navlogs`. The extension posts to it, and it appends each page to `navlogs.jsonl` |
+| `export_navlogs.py` | Alternative: exports content navlogs from the 2024 DynamoDB table, if it still has recent ones |
+| `navlogs.py` | Filters pages (minimum text length, login and mail pages), groups them into browsing sessions per tab, removes repeat visits |
+| `entity_types.py` | The entity types Graphiti extracts (Topic, Concept, Person, Organization, Product) and the extraction instructions |
+| `ingest.py` | Adds each page to Graphiti as an episode in its session's saga. Records tokens, time and output per page in `metrics.csv`. Resumable |
+| `report.py` | Cost per page and per month, graph size, days until AuraDB Free is full, most connected entities, communities, sample searches |
+
+## 1. Set up
+
+1. Create a free instance at [Neo4j Aura](https://console.neo4j.io) (AuraDB Free). Keep the connection URI and the generated password: Aura shows the password only once.
+2. Use a **new** OpenAI API key. The 2024 key was logged in plain text, so revoke it.
+3. Install, with Python 3.12 or later:
+
+   ```bash
+   cd trial
+   python3 -m venv .venv
+   . .venv/bin/activate
+   pip install -r requirements.txt
+   cp .env.example .env    # then fill in .env
+   ```
+
+## 2. Capture a week of browsing
+
+**Option A: local capture (most likely).** Run the capture server and leave it running:
+
+```bash
+python capture_server.py
+```
+
+Then point the `foureyes` extension at it. In `workers/sw-navigation.tsx` the endpoint is hardcoded. Change it to the commented-out local address:
+
+```ts
+endpoint: "http://localhost:3000",
+```
+
+Rebuild the extension (`npm run build`) and reload it in `chrome://extensions`.
+
+The extension only posts while you're signed in (`isLoggedIn()` checks Cognito). If the 2024 Amplify/Cognito setup has been deleted, sign-in will fail and nothing is posted. For the trial, the simplest workaround is to make `isLoggedIn()` return `true` in that local build. The capture server ignores authentication, and it only listens on 127.0.0.1.
+
+**Option B: export from DynamoDB.** Only useful if the extension has been posting to AWS in the last 90 days:
+
+```bash
+python export_navlogs.py <navlog-table-name> navlogs.jsonl
+```
+
+## 3. Ingest
+
+Check what would be ingested, with no database or LLM calls:
+
+```bash
+python ingest.py navlogs.jsonl --dry-run
+```
+
+Start small, check the cost, then do the rest:
+
+```bash
+python ingest.py navlogs.jsonl --limit 5
+python report.py --input-price <$ per 1M input tokens> --output-price <$ per 1M output tokens>
+python ingest.py navlogs.jsonl
+```
+
+`ingest.py` can be stopped and rerun at any time. Pages already ingested (listed in `state.json`) are skipped, and failed pages are retried. During capture week, running it once a day is enough.
+
+Each page takes several LLM calls: extraction, entity resolution, fact resolution and summaries. Expect seconds per page, not milliseconds. Token counts come from the default model's client. Embedding calls are not counted.
+
+## 4. Judge the result
+
+```bash
+python report.py --input-price ... --output-price ... --graph --communities \
+  --search "<something I read about this week>" --search "<another>"
+```
+
+Also browse the graph in Neo4j Aura's Explore or Query tool, for example:
+
+```cypher
+MATCH (e:Entity)-[r:RELATES_TO]-(f:Entity) RETURN e, r, f LIMIT 200
+```
+
+**Go/no-go questions:**
+
+1. **Entities:** are they what the pages were about, or page furniture (cookie banners, site names, "article")?
+2. **Deduplication:** does one thing stay one node across pages ("Neo4j", "Neo4j AuraDB", "Aura")?
+3. **Facts:** are the `RELATES_TO` facts true to the pages, and useful?
+4. **Themes:** do the communities match the topics I actually spent the week on?
+5. **Search:** do searches for things I read return the right facts?
+6. **Cost:** is `llm_cost_per_30_days` acceptable? If not, try a cheaper `LLM_MODEL` or a higher minimum text length.
+7. **Capacity:** `days_until_aura_free_full` says when phase 5 (self-hosting) is needed.
+
+To compare settings, change `GROUP_ID` (for example `dassie-trial-2`) and use new `--state` and `--metrics` files, so runs don't mix.
+
+## Clean up
+
+All trial data is in the `GROUP_ID` partition. To remove it in the Aura query tool:
+
+```cypher
+MATCH (n {group_id: 'dassie-trial'}) DETACH DELETE n
+```
+
+`navlogs.jsonl` holds the text of pages you read. It's git-ignored. Delete it when the trial is over.
+
+## Tests
+
+```bash
+pytest
+```
+
+These cover session building, filtering and the report maths. They need no database or API keys.

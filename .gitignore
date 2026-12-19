@@ -34,3 +34,10 @@ template_output.json
 venv/**
 python/layer2/**/*
 backend_template.json
+
+# phase 1 trial: secrets, captured browsing and run outputs
+trial/.env
+trial/.venv/
+trial/*.jsonl
+trial/state*.json
+trial/metrics*.csv

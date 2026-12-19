@@ -1,0 +1,4 @@
+graphiti-core[anthropic]==1.0.1
+boto3
+python-dotenv
+pytest
