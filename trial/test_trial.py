@@ -188,5 +188,5 @@ def test_build_graphiti_bedrock_needs_no_api_keys(monkeypatch):
     graphiti = build_graphiti()
     assert isinstance(graphiti.embedder, BedrockTitanEmbedder)
     assert isinstance(graphiti.cross_encoder, PassthroughReranker)
-    assert graphiti.llm_client.model == "anthropic.claude-haiku-5-5"
-    assert type(graphiti.llm_client.client).__name__ == "AsyncAnthropicBedrockMantle"
+    assert graphiti.llm_client.model == "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
+    assert type(graphiti.llm_client.client).__name__ == "AsyncAnthropicBedrock"

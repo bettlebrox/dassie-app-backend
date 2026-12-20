@@ -2,7 +2,7 @@
 
 This trial checks whether [Graphiti](https://github.com/getzep/graphiti) turns a week of my real browsing into a memory graph worth keeping, and what it costs. See [docs/architecture.md](../docs/architecture.md) for the design it tests.
 
-It runs on my own machine. No AWS backend is needed, but by default the models run on Amazon Bedrock in my AWS account: Claude Haiku 5.5 for extraction and Amazon Titan Text Embeddings V2 for embeddings. No OpenAI or Anthropic key is needed.
+It runs on my own machine. No AWS backend is needed, but by default the models run on Amazon Bedrock in my AWS account: Claude Haiku 4.5 for extraction and Amazon Titan Text Embeddings V2 for embeddings. No OpenAI or Anthropic key is needed.
 
 | File | What it does |
 |---|---|
@@ -17,7 +17,7 @@ It runs on my own machine. No AWS backend is needed, but by default the models r
 
 1. Create a free instance at [Neo4j Aura](https://console.neo4j.io) (AuraDB Free). Keep the connection URI and the generated password: Aura shows the password only once.
 2. Set up Bedrock (the default `LLM_PROVIDER=bedrock`):
-   - In the Bedrock console for your region (default `eu-west-1`), check that **Claude Haiku 5.5** and **Titan Text Embeddings V2** are available and enabled for the account. If Haiku 5.5 isn't offered in that region, set `AWS_REGION` to one where it is.
+   - In the Bedrock console for your region (default `eu-west-1`), check that **Claude Haiku 4.5** and **Titan Text Embeddings V2** are available and enabled for the account. Claude goes through the `eu.` inference profile; for better extraction at about three times the cost, set `LLM_MODEL=eu.anthropic.claude-sonnet-4-6`.
    - Sign in with AWS credentials allowed to call Bedrock (for example `aws sso login` or an `AWS_PROFILE`). Nothing goes in `.env` for this.
    - Keep `LLM_MODEL` empty or a Haiku model. Graphiti's Claude client forces a tool call, which Claude Opus 5.5 and Sonnet 5.5 refuse with an error.
 

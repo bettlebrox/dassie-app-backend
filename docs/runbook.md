@@ -101,7 +101,7 @@ Re-run B1. Delete any manual snapshots you don't want. Also delete the leftover 
 
 ## C. Run the phase 1 trial
 
-The trial runs on your machine. It reads a week of your browsing into Neo4j AuraDB Free with Graphiti, using Claude Haiku 5.5 and Titan embeddings on Bedrock. It answers two questions: is the graph worth keeping, and what does it cost?
+The trial runs on your machine. It reads a week of your browsing into Neo4j AuraDB Free with Graphiti, using Claude Haiku 4.5 and Titan embeddings on Bedrock. It answers two questions: is the graph worth keeping, and what does it cost?
 
 ### C1. Create the AuraDB Free instance
 
@@ -115,8 +115,8 @@ A Free instance is deleted after 30 days without use, so finish the trial within
 ### C2. Turn on the Bedrock models
 
 1. In the AWS console, switch to **Europe (Ireland) eu-west-1** and open **Amazon Bedrock**.
-2. Under **Model access** (or **Model catalog**), check that **Claude Haiku 5.5** and **Titan Text Embeddings V2** are available. Request access to any that aren't.
-3. If Claude Haiku 5.5 isn't offered in `eu-west-1`, pick a region where it is. Use that region in C4 and D.
+2. Under **Model access** (or **Model catalog**), check that **Claude Haiku 4.5** and **Titan Text Embeddings V2** are available. Request access to any that aren't. (The Claude 5.x models are sold through AWS Marketplace, which this account can't use until its registration is fixed.)
+3. Claude is called through the `eu.` cross-region inference profile, so any EU region works. Use the same region in C4 and D.
 
 ### C3. Get AWS credentials on your machine
 
@@ -128,7 +128,7 @@ export AWS_PROFILE=dassie
 aws sts get-caller-identity          # should print account 559845934392
 ```
 
-The identity needs `bedrock-mantle:CreateInference` (Claude) and `bedrock:InvokeModel` on Titan Text Embeddings V2. An administrator role has both.
+The identity needs `bedrock:InvokeModel` on the Claude inference profile and on Titan Text Embeddings V2. An administrator role has both.
 
 ### C4. Install and configure the trial
 
@@ -167,7 +167,7 @@ It makes one call to each service and costs a fraction of a cent. You should see
 ```
 Neo4j: OK (1)
 Embeddings: OK (1024 dimensions)
-Model (anthropic.claude-haiku-5-5): OK: {'topic': ...}
+Model (eu.anthropic.claude-haiku-4-5-20251001-v1:0): OK: {'topic': ...}
 All good: run ingest.py.
 ```
 
@@ -178,7 +178,7 @@ If a line fails:
 | Neo4j: `ServiceUnavailable` or `AuthError` | Check the URI and password, and that the instance is running |
 | Embeddings or Model: `UnrecognizedClientException`, `ExpiredToken` or `401` | Your AWS credentials: repeat C3 |
 | `AccessDenied` | The model isn't enabled (C2), or your identity lacks the permissions in C3 |
-| Model: `400` mentioning `tool_choice` | Claude Haiku 5.5 refuses Graphiti's forced tool call. Tell me: the fix is to pin `LLM_MODEL` to another model |
+| Model: `400` mentioning `tool_choice` | The model refuses Graphiti's forced tool call (Opus 5.5 and Sonnet 5.5 do). Pin `LLM_MODEL` to Haiku 4.5, Sonnet 4.6 or Opus 4.6 |
 
 ### C6. Capture a week of browsing
 
@@ -251,7 +251,7 @@ python ingest.py navlogs.jsonl --limit 20
 python report.py --input-price <$ per 1M input tokens> --output-price <$ per 1M output tokens> --graph
 ```
 
-Use Claude Haiku 5.5's prices on the Bedrock pricing page for your region. If the numbers look sensible, ingest the rest. It's resumable: stop it with Ctrl+C and run it again to carry on.
+Use Claude Haiku 4.5's prices on the Bedrock pricing page for your region. If the numbers look sensible, ingest the rest. It's resumable: stop it with Ctrl+C and run it again to carry on.
 
 ```bash
 python ingest.py navlogs.jsonl

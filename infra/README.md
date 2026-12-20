@@ -13,7 +13,7 @@ What it creates, in `eu-west-1`:
 | `build_communities` Lambda, daily at 03:41 UTC | Rebuilds Graphiti communities: the learned themes |
 | 7 read-API Lambdas | Search, themes, theme graph, curated themes, recent articles |
 
-All the Lambdas run from one container image built from `dassie/` by `infra/lambda.Dockerfile`. The graph Lambdas call Claude Haiku 5.5 and Titan Text Embeddings V2 on Bedrock with their IAM role. No model API keys are stored anywhere.
+All the Lambdas run from one container image built from `dassie/` by `infra/lambda.Dockerfile`. The graph Lambdas call Claude Haiku 4.5 and Titan Text Embeddings V2 on Bedrock with their IAM role. No model API keys are stored anywhere.
 
 No VPC, NAT, bastion, Aurora or Neptune.
 
@@ -26,7 +26,7 @@ No VPC, NAT, bastion, Aurora or Neptune.
      --secret-string '{"uri":"neo4j+s://xxxxxxxx.databases.neo4j.io","username":"neo4j","password":"..."}'
    ```
 
-2. **Bedrock.** In the Bedrock console for `eu-west-1`, check that Claude Haiku 5.5 and Titan Text Embeddings V2 are enabled for the account. The trial checks this too.
+2. **Bedrock.** In the Bedrock console for `eu-west-1`, check that Claude Haiku 4.5 and Titan Text Embeddings V2 are enabled for the account. The trial checks this too.
 
 3. **Tools.** Docker running, Node.js, the AWS CDK CLI (`npm install -g aws-cdk`), and Python 3.12:
 
@@ -77,5 +77,5 @@ cd ../dassie && pytest                 # capture, buffer, ingest, handlers
 - **Langfuse tracing** of model calls (the 2024 backend had it).
 - **Removing a page from a curated theme** (`DELETE /api/themes/{title}/related/{id}`) returns `501`. Curated themes find their pages by searching the graph for their title, so there's no stored link to remove.
 - **Recurrent and sporadic themes** on a theme's page are empty lists.
-- **Tighter Bedrock permissions.** `bedrock-mantle:CreateInference` is granted on all resources because the documentation gives no ARN format for it. Narrow it once the ARN of the Haiku model shows up in CloudTrail.
+- **Tighter Bedrock permissions.** Claude is allowed through any EU `anthropic.claude-*` inference profile and model. Narrow it to the one model in use once it's settled.
 - **MCP** (phase 4).

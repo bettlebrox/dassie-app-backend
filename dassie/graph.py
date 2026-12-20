@@ -29,9 +29,11 @@ from graphiti_core.llm_client.openai_base_client import DEFAULT_MODEL as OPENAI_
 
 DEFAULT_GROUP_ID = "dassie-trial"
 DEFAULT_AWS_REGION = "eu-west-1"
-# Graphiti's Claude client forces tool use, which Claude Opus 5.5 and Sonnet 5.5
-# reject, so keep to Haiku 5.5 (Graphiti's own default) unless you test another.
-BEDROCK_DEFAULT_MODEL = "anthropic.claude-haiku-5-5"
+# An EU cross-region inference profile on bedrock-runtime. Graphiti's Claude client
+# forces tool use, which Opus 5.5 and Sonnet 5.5 reject; Haiku 4.5, Sonnet 4.6 and
+# Opus 4.6 accept it (eu.anthropic.claude-sonnet-4-6 for better extraction).
+# The 5.x models need AWS Marketplace, which this account can't use at present.
+BEDROCK_DEFAULT_MODEL = "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
 
 
 def group_id() -> str:
@@ -58,7 +60,7 @@ def build_graphiti() -> Graphiti:
     )
     extra: dict = {}
     if provider == "bedrock":
-        from anthropic import AsyncAnthropicBedrockMantle
+        from anthropic import AsyncAnthropicBedrock
         from graphiti_core.llm_client.anthropic_client import AnthropicClient
 
         from dassie.bedrock import DEFAULT_EMBEDDING_MODEL, BedrockTitanEmbedder, PassthroughReranker
@@ -66,7 +68,7 @@ def build_graphiti() -> Graphiti:
         region = os.environ.get("AWS_REGION") or DEFAULT_AWS_REGION
         config.model = config.model or BEDROCK_DEFAULT_MODEL
         client = AnthropicClient(
-            config=config, client=AsyncAnthropicBedrockMantle(aws_region=region)
+            config=config, client=AsyncAnthropicBedrock(aws_region=region)
         )
         embedder = BedrockTitanEmbedder(
             region, os.environ.get("EMBEDDING_MODEL") or DEFAULT_EMBEDDING_MODEL

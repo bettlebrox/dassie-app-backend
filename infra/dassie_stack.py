@@ -121,8 +121,15 @@ class DassieStack(Stack):
         graph_functions += list(self.api_functions.values())
 
         bedrock_policy = [
-            # Claude through Bedrock's Messages API endpoint (AnthropicBedrockMantle).
-            iam.PolicyStatement(actions=["bedrock-mantle:CreateInference"], resources=["*"]),
+            # Claude through an EU cross-region inference profile: the call names the
+            # profile, and Bedrock routes it to the model in any EU region.
+            iam.PolicyStatement(
+                actions=["bedrock:InvokeModel"],
+                resources=[
+                    f"arn:{self.partition}:bedrock:{self.region}:{self.account}:inference-profile/eu.anthropic.claude-*",
+                    f"arn:{self.partition}:bedrock:*::foundation-model/anthropic.claude-*",
+                ],
+            ),
             iam.PolicyStatement(
                 actions=["bedrock:InvokeModel"],
                 resources=[f"arn:{self.partition}:bedrock:{self.region}::foundation-model/{TITAN_EMBEDDINGS}"],

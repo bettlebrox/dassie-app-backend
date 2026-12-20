@@ -60,7 +60,7 @@ def test_graph_functions_can_call_bedrock_and_read_the_secret(template):
             "PolicyDocument": {
                 "Statement": Match.array_with(
                     [
-                        Match.object_like({"Action": "bedrock-mantle:CreateInference"}),
+                        Match.object_like({"Action": "bedrock:InvokeModel", "Resource": Match.array_with([Match.object_like({"Fn::Join": Match.any_value()})])}),
                         Match.object_like(
                             {
                                 "Action": "bedrock:InvokeModel",
