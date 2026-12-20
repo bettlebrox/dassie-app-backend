@@ -2,7 +2,9 @@
 
 NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD  AuraDB Free connection (neo4j+s://...)
 LLM_PROVIDER                           bedrock (default), anthropic or openai
-LLM_MODEL, LLM_SMALL_MODEL             optional; provider defaults otherwise
+LLM_MODEL, LLM_SMALL_MODEL             optional; provider defaults otherwise. With bedrock,
+                                       a Claude id uses Graphiti's Claude client and any
+                                       other (eu.amazon.nova-2-lite-v1:0) uses Converse
 AWS_REGION                             bedrock: region for Claude and Titan embeddings
                                        (credentials from the normal AWS chain, no key)
 ANTHROPIC_API_KEY                      when LLM_PROVIDER=anthropic
@@ -63,13 +65,21 @@ def build_graphiti() -> Graphiti:
         from anthropic import AsyncAnthropicBedrock
         from graphiti_core.llm_client.anthropic_client import AnthropicClient
 
-        from dassie.bedrock import DEFAULT_EMBEDDING_MODEL, BedrockTitanEmbedder, PassthroughReranker
+        from dassie.bedrock import (
+            DEFAULT_EMBEDDING_MODEL,
+            BedrockConverseClient,
+            BedrockTitanEmbedder,
+            PassthroughReranker,
+        )
 
         region = os.environ.get("AWS_REGION") or DEFAULT_AWS_REGION
         config.model = config.model or BEDROCK_DEFAULT_MODEL
-        client = AnthropicClient(
-            config=config, client=AsyncAnthropicBedrock(aws_region=region)
-        )
+        if "anthropic.claude" in config.model:
+            client = AnthropicClient(
+                config=config, client=AsyncAnthropicBedrock(aws_region=region)
+            )
+        else:
+            client = BedrockConverseClient(config, region)
         embedder = BedrockTitanEmbedder(
             region, os.environ.get("EMBEDDING_MODEL") or DEFAULT_EMBEDDING_MODEL
         )

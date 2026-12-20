@@ -8,10 +8,11 @@ It runs on my own machine. No AWS backend is needed, but by default the models r
 |---|---|
 | `capture_server.py` | Local stand-in for `POST /api/navlogs`. The extension posts to it, and it appends each page to `navlogs.jsonl` |
 | `export_navlogs.py` | Alternative: exports content navlogs from the 2024 DynamoDB table, if it still has recent ones |
-| `../dassie/` | Code shared with the deployed backend: `navlogs.py` (filtering and sessions), `entity_types.py`, `graph.py` (builds Graphiti from `.env`), `bedrock.py` (Titan embedder and a no-op reranker) and `episodes.py` |
+| `../dassie/` | Code shared with the deployed backend: `navlogs.py` (filtering and sessions), `entity_types.py`, `graph.py` (builds Graphiti from `.env`), `bedrock.py` (a Converse client for Nova and other non-Claude models, the Titan embedder and a no-op reranker) and `episodes.py` |
 | `check_setup.py` | One quick call each to Neo4j, the embedder and the model, to catch setup problems before an ingest |
 | `ingest.py` | Adds each page to Graphiti as an episode in its session's saga. Records tokens, time and output per page in `metrics.csv`. Resumable |
 | `report.py` | Cost per page and per month, graph size, days until AuraDB Free is full, most connected entities, communities, sample searches |
+| `compare.py` | Two named runs side by side: cost, speed, duplicate entities, repeated facts, and the same pages as each model read them |
 
 ## 1. Set up
 
@@ -19,7 +20,7 @@ It runs on my own machine. No AWS backend is needed, but by default the models r
 2. Set up Bedrock (the default `LLM_PROVIDER=bedrock`):
    - In the Bedrock console for your region (default `eu-west-1`), check that **Claude Haiku 4.5** and **Titan Text Embeddings V2** are available and enabled for the account. Claude goes through the `eu.` inference profile; for better extraction at about three times the cost, set `LLM_MODEL=eu.anthropic.claude-sonnet-4-6`.
    - Sign in with AWS credentials allowed to call Bedrock (for example `aws sso login` or an `AWS_PROFILE`). Nothing goes in `.env` for this.
-   - Keep `LLM_MODEL` empty or a Haiku model. Graphiti's Claude client forces a tool call, which Claude Opus 5.5 and Sonnet 5.5 refuse with an error.
+   - Keep `LLM_MODEL` empty or set it to a model that accepts a forced tool call: Claude Haiku 4.5, Sonnet 4.6 or Opus 4.6, or Amazon Nova (`eu.amazon.nova-2-lite-v1:0`, `eu.amazon.nova-pro-v1:0`). Claude Opus 5.5 and Sonnet 5.5 refuse it, and the Claude 5.x models also need AWS Marketplace access.
 
    The other providers still work: `LLM_PROVIDER=anthropic` (Claude API key, plus an OpenAI key for embeddings) or `openai`. If you use OpenAI, create a **new** key: the 2024 key was logged in plain text, so revoke it.
 3. Install, with Python 3.12 or later:
@@ -103,7 +104,26 @@ MATCH (e:Entity)-[r:RELATES_TO]-(f:Entity) RETURN e, r, f LIMIT 200
 6. **Cost:** is `llm_cost_per_30_days` acceptable? Pass the model's current per-million-token prices from the [Bedrock pricing page](https://aws.amazon.com/bedrock/pricing/) as `--input-price` and `--output-price`. Embedding calls aren't in `metrics.csv`; check them in AWS Cost Explorer. If it's too high, try a higher minimum text length.
 7. **Capacity:** `days_until_aura_free_full` says when phase 5 (self-hosting) is needed.
 
-To compare settings, change `GROUP_ID` (for example `dassie-trial-2`) and use new `--state` and `--metrics` files, so runs don't mix.
+## 5. Compare models
+
+Ingest the same pages with two models, each as a named run. A run has its own graph partition (`dassie-trial-<run>`), `state-<run>.json` and `metrics-<run>.csv`, so both fit in one AuraDB instance without mixing:
+
+```bash
+python ingest.py navlogs.jsonl --limit 50 --run haiku --model eu.anthropic.claude-haiku-4-5-20251001-v1:0
+python ingest.py navlogs.jsonl --limit 50 --run nova  --model eu.amazon.nova-2-lite-v1:0
+python compare.py haiku nova --price haiku=<in>,<out> --price nova=<in>,<out> --pages 5
+```
+
+Prices are per million tokens, from the [Bedrock pricing page](https://aws.amazon.com/bedrock/pricing/). `compare.py` only reads Neo4j, so it costs nothing. What to look at:
+
+- **Repeated facts:** the share of facts that restate another one. Graphiti should merge these; a model that fails its merge step leaves them in. Above a few percent, the graph fills with noise.
+- **Same-name and similar-name duplicates:** one thing split across nodes.
+- **Cost per page and per 30 days:** a model that is cheaper per token can still cost more per page if it loops.
+- **The pages side by side:** are one model's entities and facts closer to what the page says?
+
+`report.py --run nova --graph` reports on one run as usual.
+
+In a three-page smoke test (December 2026), Nova 2 Lite once restated one page's facts about 140 times (53% of its facts were repeats) and gave invalid answers in Graphiti's fact-merging step; two reruns of that page were clean. Haiku 4.5 had no repeats. Cost per page came out about the same, because the runaway page used five times the tokens.
 
 ## Clean up
 

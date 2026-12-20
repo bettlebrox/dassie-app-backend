@@ -122,6 +122,6 @@ The phase 1 trial measures the real LLM cost per episode and the graph growth pe
 
 ## Open questions
 
-- Is Claude Haiku 4.5's extraction quality good enough at its cost per episode? The trial decides; Sonnet 4.6 is the step up. Moving to a 5.x model would need Marketplace access and Graphiti's Claude client to stop forcing tool use.
+- Is Claude Haiku 4.5's extraction quality good enough at its cost per episode? The trial decides; Sonnet 4.6 is the step up. Amazon Nova 2 Lite also runs (through `BedrockConverseClient`), but in a smoke test it once left a page's facts repeated many times; `trial/compare.py` measures this over 50 pages. Moving to a 5.x model would need Marketplace access and Graphiti's Claude client to stop forcing tool use.
 - Is search good enough without a reranker? If not, try a Bedrock rerank model behind Graphiti's cross-encoder interface.
 - How much page text to send per episode. The extension caps it at 5,000 characters today.

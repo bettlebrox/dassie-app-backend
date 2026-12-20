@@ -3,10 +3,16 @@
     python ingest.py navlogs.jsonl              ingest everything not yet ingested
     python ingest.py navlogs.jsonl --limit 20   stop after 20 pages
     python ingest.py navlogs.jsonl --dry-run    show what would be ingested; no database or LLM
+    python ingest.py navlogs.jsonl --limit 50 --run nova --model eu.amazon.nova-2-lite-v1:0
+                                                a named run, to compare models (see compare.py)
 
 Each browsing session becomes a Graphiti saga, and each page an episode in it. Progress
 is kept in state.json, so a run can be stopped and resumed. One CSV row per page goes to
 metrics.csv: tokens, seconds, and the entities and facts Graphiti returned.
+
+A named run (--run NAME) keeps its own graph partition (group dassie-trial-NAME), state
+file (state-NAME.json) and metrics (metrics-NAME.csv), so two models can each ingest the
+same pages into one AuraDB instance without mixing.
 """
 
 from __future__ import annotations
@@ -21,6 +27,7 @@ import asyncio
 import csv
 import json
 import logging
+import os
 import time
 
 from dotenv import load_dotenv
@@ -42,6 +49,20 @@ METRIC_FIELDS = [
 ]
 
 log = logging.getLogger("ingest")
+
+
+def apply_run(run: str | None, model: str | None, state: str, metrics: str) -> tuple[str, str]:
+    """Point this process at a named run: its graph partition, state and metrics files.
+    Returns the state and metrics paths to use."""
+    if model:
+        os.environ["LLM_MODEL"] = model
+    if not run:
+        return state, metrics
+    os.environ["GROUP_ID"] = f"dassie-trial-{run}"
+    return (
+        state if state != "state.json" else f"state-{run}.json",
+        metrics if metrics != "metrics.csv" else f"metrics-{run}.csv",
+    )
 
 
 def load_state(path: Path) -> dict:
@@ -141,10 +162,14 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="only show what would be ingested")
     parser.add_argument("--state", default="state.json")
     parser.add_argument("--metrics", default="metrics.csv")
+    parser.add_argument("--run", help="name a run: its own graph partition, state and metrics")
+    parser.add_argument("--model", help="the LLM model for this run (sets LLM_MODEL)")
     args = parser.parse_args()
 
     load_dotenv()
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    logging.getLogger("neo4j").setLevel(logging.ERROR)  # schema notices, not problems
+    args.state, args.metrics = apply_run(args.run, args.model, args.state, args.metrics)
     state_path = Path(args.state)
     state = load_state(state_path)
     sessions = build_sessions(load_jsonl(args.input))

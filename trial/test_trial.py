@@ -190,3 +190,38 @@ def test_build_graphiti_bedrock_needs_no_api_keys(monkeypatch):
     assert isinstance(graphiti.cross_encoder, PassthroughReranker)
     assert graphiti.llm_client.model == "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
     assert type(graphiti.llm_client.client).__name__ == "AsyncAnthropicBedrock"
+
+
+def test_compare_finds_exact_and_near_duplicates():
+    from compare import (
+        exact_duplicates,
+        near_duplicates,
+        normalise,
+        parse_prices,
+        repeated_facts,
+    )
+
+    assert normalise("The Neo4j.") == "neo4j"
+    assert exact_duplicates(["Neo4j", "neo4j", "The Neo4j", "Zep"]) == [["Neo4j", "neo4j", "The Neo4j"]]
+    pairs = near_duplicates([("Graphiti", [1.0, 0.0]), ("Graphiti framework", [0.99, 0.05]),
+                             ("Zep", [0.0, 1.0]), ("graphiti", [1.0, 0.0])])
+    assert {(a, b) for a, b, _ in pairs} == {("Graphiti", "Graphiti framework"), ("Graphiti framework", "graphiti")}
+    count, examples = repeated_facts([("A likes B", [1.0, 0.0]), ("A is fond of B", [0.99, 0.02]),
+                                      ("C uses D", [0.0, 1.0])])
+    assert count == 2 and examples[0][:2] == ("A likes B", "A is fond of B")
+    assert parse_prices(["nova=0.3,2.5"]) == {"nova": (0.3, 2.5)}
+    with pytest.raises(SystemExit):
+        parse_prices(["nova=0.3"])
+
+
+def test_named_run_gets_its_own_group_state_and_metrics(monkeypatch):
+    from ingest import apply_run
+
+    monkeypatch.delenv("GROUP_ID", raising=False)
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+    assert apply_run(None, None, "state.json", "metrics.csv") == ("state.json", "metrics.csv")
+    assert apply_run("nova", "eu.amazon.nova-2-lite-v1:0", "state.json", "metrics.csv") == \
+        ("state-nova.json", "metrics-nova.csv")
+    import os
+    assert os.environ["GROUP_ID"] == "dassie-trial-nova"
+    assert os.environ["LLM_MODEL"] == "eu.amazon.nova-2-lite-v1:0"

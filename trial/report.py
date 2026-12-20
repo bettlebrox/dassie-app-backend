@@ -5,6 +5,7 @@
     python report.py --graph --communities              also build communities (candidate themes)
     python report.py --graph --search "graph databases" --search "sourdough"
     python report.py --input-price 0.25 --output-price 2.0   price per 1M tokens, for cost
+    python report.py --run nova --graph                 a named run from ingest.py --run
 
 Prices are not built in: pass the current per-million-token prices of the model you used.
 Embedding calls are not counted in the token totals.
@@ -20,6 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the shared da
 import argparse
 import asyncio
 import csv
+import logging
+import os
 from datetime import datetime
 
 from dotenv import load_dotenv
@@ -138,8 +141,14 @@ def main() -> None:
     parser.add_argument("--graph", action="store_true", help="query Neo4j for graph size")
     parser.add_argument("--communities", action="store_true", help="build communities (uses the LLM)")
     parser.add_argument("--search", action="append", default=[], help="run a search; repeatable")
+    parser.add_argument("--run", help="report on a named run from ingest.py --run")
     args = parser.parse_args()
     load_dotenv()
+    logging.getLogger("neo4j").setLevel(logging.ERROR)  # schema notices, not problems
+    if args.run:
+        os.environ["GROUP_ID"] = f"dassie-trial-{args.run}"
+        if args.metrics == "metrics.csv":
+            args.metrics = f"metrics-{args.run}.csv"
 
     rows: list[dict] = []
     if Path(args.metrics).exists():

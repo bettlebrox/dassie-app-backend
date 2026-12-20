@@ -121,13 +121,16 @@ class DassieStack(Stack):
         graph_functions += list(self.api_functions.values())
 
         bedrock_policy = [
-            # Claude through an EU cross-region inference profile: the call names the
+            # Claude or Nova through an EU cross-region inference profile: the call names the
             # profile, and Bedrock routes it to the model in any EU region.
             iam.PolicyStatement(
                 actions=["bedrock:InvokeModel"],
                 resources=[
                     f"arn:{self.partition}:bedrock:{self.region}:{self.account}:inference-profile/eu.anthropic.claude-*",
                     f"arn:{self.partition}:bedrock:*::foundation-model/anthropic.claude-*",
+                    # Amazon Nova, if LLM_MODEL names it (see trial/compare.py)
+                    f"arn:{self.partition}:bedrock:{self.region}:{self.account}:inference-profile/eu.amazon.nova-*",
+                    f"arn:{self.partition}:bedrock:*::foundation-model/amazon.nova-*",
                 ],
             ),
             iam.PolicyStatement(
